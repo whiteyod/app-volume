@@ -13,6 +13,10 @@
   <a href="../../releases/latest"><b>⬇︎ Download the latest DMG</b></a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshot.png" width="370" alt="App Volume menu bar panel with per-app sliders for Firefox and Spotify">
+</p>
+
 ---
 
 ## Features
