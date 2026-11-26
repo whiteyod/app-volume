@@ -31,8 +31,9 @@ func caGetString(_ object: AudioObjectID, _ selector: AudioObjectPropertySelecto
     return value.takeRetainedValue() as String
 }
 
-func caGetObjectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
-    var address = caAddress(selector)
+func caGetObjectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                     scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+    var address = caAddress(selector, scope)
     var size: UInt32 = 0
     guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
     var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)

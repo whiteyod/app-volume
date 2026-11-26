@@ -9,9 +9,6 @@ struct AppVolumeApp: App {
         MenuBarExtra {
             MenuView()
                 .environmentObject(model)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    model.shutdown()
-                }
         } label: {
             Image(systemName: "slider.vertical.3")
         }

@@ -122,8 +122,35 @@ final class AppTap {
         }
         guard status == noErr else { throw TapError.status("Creating IO proc", status) }
 
+        disableDeviceInputStreams()
+
         status = AudioDeviceStart(aggregateID, ioProcID)
         guard status == noErr else { throw TapError.status("Starting audio", status) }
+    }
+
+    /// The aggregate's input streams are the output device's own inputs (e.g. a headset mic)
+    /// followed by the tap. Turn off everything except the tap so we never open a microphone.
+    private func disableDeviceInputStreams() {
+        guard let ioProcID else { return }
+        let count = caGetObjectList(aggregateID, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput).count
+        guard count > 1,
+              let flagsOffset = MemoryLayout<AudioHardwareIOProcStreamUsage>
+                .offset(of: \AudioHardwareIOProcStreamUsage.mStreamIsOn) else { return }
+
+        let byteCount = flagsOffset + count * MemoryLayout<UInt32>.size
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: byteCount,
+                                                   alignment: MemoryLayout<AudioHardwareIOProcStreamUsage>.alignment)
+        defer { raw.deallocate() }
+        raw.initializeMemory(as: UInt8.self, repeating: 0, count: byteCount)
+        let usage = raw.assumingMemoryBound(to: AudioHardwareIOProcStreamUsage.self)
+        usage.pointee.mIOProc = unsafeBitCast(ioProcID, to: UnsafeMutableRawPointer.self)
+        usage.pointee.mNumberStreams = UInt32(count)
+        for i in 0..<count {
+            raw.storeBytes(of: UInt32(i == count - 1 ? 1 : 0),
+                           toByteOffset: flagsOffset + i * MemoryLayout<UInt32>.size, as: UInt32.self)
+        }
+        var address = caAddress(kAudioDevicePropertyIOProcStreamUsage, kAudioObjectPropertyScopeInput)
+        AudioObjectSetPropertyData(aggregateID, &address, 0, nil, UInt32(byteCount), raw)
     }
 
     func stop() {

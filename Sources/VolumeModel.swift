@@ -2,11 +2,15 @@ import AppKit
 import CoreAudio
 import Combine
 
-struct AppEntry: Identifiable {
+struct AppEntry: Identifiable, Equatable {
     let id: String          // bundle ID (or pid:N)
     let name: String
     let icon: NSImage?
     let isPlaying: Bool
+
+    static func == (a: AppEntry, b: AppEntry) -> Bool {
+        a.id == b.id && a.name == b.name && a.isPlaying == b.isPlaying && a.icon === b.icon
+    }
 }
 
 @MainActor
@@ -21,6 +25,8 @@ final class VolumeModel: ObservableObject {
     private static let idleSeconds: Double = 8
     private var taps: [String: AppTap] = [:]
     private var processGroups: [String: Set<AudioObjectID>] = [:]
+    /// Resolving an app (and especially loading its icon) is expensive, so cache it per process.
+    private var appCache: [AudioObjectID: (pid: pid_t, app: ResolvedApp)] = [:]
     private var output: OutputDevice?
     private var timer: Timer?
     private let defaults = UserDefaults.standard
@@ -38,6 +44,12 @@ final class VolumeModel: ObservableObject {
         var address = caAddress(kAudioHardwarePropertyDefaultOutputDevice)
         AudioObjectAddPropertyListenerBlock(systemObject, &address, .main) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.outputDeviceChanged() }
+        }
+
+        // Release taps cleanly on quit (the system would also drop them when we exit).
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shutdown() }
         }
     }
 
@@ -89,13 +101,23 @@ final class VolumeModel: ObservableObject {
     private func refresh() {
         let current = OutputDevice.current()
         if current?.uid != output?.uid { output = current; rebuildAllTaps() }
-        outputName = output?.name ?? "No output"
+        let name = output?.name ?? "No output"
+        if name != outputName { outputName = name }
         if let v = output?.volume, abs(v - outputVolume) > 0.001 { outputVolume = v }
 
         let ownPID = ProcessInfo.processInfo.processIdentifier
         var groups: [String: (app: ResolvedApp, objects: Set<AudioObjectID>, playing: Bool)] = [:]
-        for process in AudioProcess.all() where process.pid != ownPID {
-            let app = resolveApp(for: process)
+        let processes = AudioProcess.all().filter { $0.pid != ownPID }
+        let alive = Set(processes.map(\.objectID))
+        appCache = appCache.filter { alive.contains($0.key) }
+        for process in processes {
+            let app: ResolvedApp
+            if let cached = appCache[process.objectID], cached.pid == process.pid {
+                app = cached.app
+            } else {
+                app = resolveApp(for: process)
+                appCache[process.objectID] = (process.pid, app)
+            }
             var entry = groups[app.key] ?? (app, [], false)
             entry.objects.insert(process.objectID)
             entry.playing = entry.playing || process.isRunningOutput
@@ -119,10 +141,11 @@ final class VolumeModel: ObservableObject {
             apply(id)
         }
 
-        apps = groups
+        let newApps = groups
             .filter { $0.value.playing || taps[$0.key] != nil }
             .map { AppEntry(id: $0.key, name: $0.value.app.name, icon: $0.value.app.icon, isPlaying: $0.value.playing) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        if newApps != apps { apps = newApps }   // avoid redrawing the UI every second
     }
 
     private func apply(_ id: String) {
