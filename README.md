@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="AppVolume icon">
+  <img src="docs/icon.png" width="128" alt="App Volume icon">
 </p>
 
-<h1 align="center">AppVolume</h1>
+<h1 align="center">App Volume</h1>
 
 <p align="center">
   Per-app volume control for macOS, right in your menu bar.<br>
@@ -27,33 +27,33 @@
 
 ## Install
 
-1. Download **`AppVolume-x.y.z.dmg`** from [Releases](../../releases/latest).
-2. Open it and drag **AppVolume** into **Applications**.
-3. Launch AppVolume — a slider icon appears in the menu bar.
+1. Download **`app-volume-x.y.z.dmg`** from [Releases](../../releases/latest).
+2. Open it and drag **App Volume** into **Applications**.
+3. Launch App Volume — a slider icon appears in the menu bar.
 
-### First launch: "AppVolume can't be opened"
+### First launch: "App Volume can't be opened"
 
-AppVolume is free and isn't signed with a paid Apple Developer certificate, so macOS asks you to confirm once:
+App Volume is free and isn't signed with a paid Apple Developer certificate, so macOS asks you to confirm once:
 
-1. Try to open AppVolume, then click **Done** on the warning.
-2. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to AppVolume.
+1. Try to open App Volume, then click **Done** on the warning.
+2. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to App Volume.
 3. Confirm with your password or Touch ID.
 
 <details>
 <summary>Terminal alternative</summary>
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/AppVolume.app
+xattr -dr com.apple.quarantine "/Applications/App Volume.app"
 ```
 </details>
 
 ### Audio permission
 
-The first time you turn an app's volume below 100%, macOS asks to let AppVolume record system audio. Click **Allow**.
-This is how per-app volume works on macOS (see below). If you clicked Don't Allow, enable AppVolume in
+The first time you turn an app's volume below 100%, macOS asks to let App Volume record system audio. Click **Allow**.
+This is how per-app volume works on macOS (see below). If you clicked Don't Allow, enable App Volume in
 **System Settings → Privacy & Security → Screen & System Audio Recording**.
 
-**Start at login:** System Settings → General → Login Items → add AppVolume.
+**Start at login:** System Settings → General → Login Items → add App Volume.
 
 ## Requirements
 
@@ -62,16 +62,16 @@ This is how per-app volume works on macOS (see below). If you clicked Don't Allo
 
 ## How it works
 
-macOS has no built-in per-app volume. AppVolume uses Core Audio **process taps** (added in macOS 14.2):
+macOS has no built-in per-app volume. App Volume uses Core Audio **process taps** (added in macOS 14.2):
 
-1. When you lower an app below 100%, AppVolume creates a tap on that app's audio processes. The tap silences the app's original output.
+1. When you lower an app below 100%, App Volume creates a tap on that app's audio processes. The tap silences the app's original output.
 2. The tapped audio is mixed into a private aggregate device, scaled by your volume, and played on your current output device.
 3. At 100%, the tap is removed and the app plays completely untouched.
 
 ### Why is there a purple dot in my menu bar?
 
 That's macOS's privacy indicator for system audio capture. It shows whenever an app captures audio, and apps can't hide it, which is good.
-AppVolume keeps it to a minimum: a tap only runs **while an app you've turned down is actually playing**, and is released after about 8 seconds of silence.
+App Volume keeps it to a minimum: a tap only runs **while an app you've turned down is actually playing**, and is released after about 8 seconds of silence.
 Apps at 100% are never captured.
 
 ## Build from source
@@ -79,10 +79,10 @@ Apps at 100% are never captured.
 Requires Xcode (or the Command Line Tools) with Swift 5.9+.
 
 ```bash
-git clone https://github.com/whiteyod/AppVolume.git
-cd AppVolume
+git clone https://github.com/whiteyod/app-volume.git
+cd app-volume
 ./build.sh --install        # universal build → /Applications, then launch
-./scripts/make-dmg.sh       # → build/AppVolume-<version>.dmg
+./scripts/make-dmg.sh       # → build/app-volume-<version>.dmg
 ```
 
 | File | What it does |

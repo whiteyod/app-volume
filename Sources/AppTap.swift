@@ -21,7 +21,7 @@ final class AppTap {
     private var ioProcID: AudioDeviceIOProcID?
     private let targetGain: UnsafeMutablePointer<Float32>
     private let lastSound: UnsafeMutablePointer<Double>
-    private let queue = DispatchQueue(label: "AppVolume.io", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "app-volume.io", qos: .userInteractive)
 
     var gain: Float {
         get { targetGain.pointee }
@@ -50,7 +50,7 @@ final class AppTap {
     private func start(name: String) throws {
         let description = CATapDescription(stereoMixdownOfProcesses: Array(processObjects))
         description.uuid = UUID()
-        description.name = "AppVolume \(name)"
+        description.name = "App Volume \(name)"
         description.muteBehavior = .mutedWhenTapped
         description.isPrivate = true
 
@@ -58,8 +58,8 @@ final class AppTap {
         guard status == noErr else { throw TapError.status("Creating audio tap", status) }
 
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "AppVolume \(name)",
-            kAudioAggregateDeviceUIDKey: "AppVolume-\(UUID().uuidString)",
+            kAudioAggregateDeviceNameKey: "App Volume \(name)",
+            kAudioAggregateDeviceUIDKey: "app-volume-\(UUID().uuidString)",
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
