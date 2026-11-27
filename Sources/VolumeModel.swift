@@ -1,6 +1,9 @@
 import AppKit
 import CoreAudio
 import Combine
+import os
+
+private let log = Logger(subsystem: "io.github.whiteyod.appvolume", category: "taps")
 
 struct AppEntry: Identifiable, Equatable {
     let id: String          // bundle ID (or pid:N)
@@ -23,6 +26,10 @@ final class VolumeModel: ObservableObject {
     @Published var outputVolume: Float = 1
 
     private static let idleSeconds: Double = 8
+    /// How long a tap may sit at 100% before it's removed. Removing/creating a tap
+    /// briefly interrupts the app's audio, so don't do it while the slider is moving.
+    private static let releaseAtFullSeconds: TimeInterval = 3
+    private var fullVolumeSince: [String: Date] = [:]
     private var taps: [String: AppTap] = [:]
     private var processGroups: [String: Set<AudioObjectID>] = [:]
     /// Resolving an app (and especially loading its icon) is expensive, so cache it per process.
@@ -129,11 +136,13 @@ final class VolumeModel: ObservableObject {
         // Keep taps in sync with the app's audio processes, and drop them once the app
         // goes quiet so the system "recording audio" indicator turns off.
         for (id, tap) in taps {
-            guard let objects = processGroups[id] else { removeTap(id); continue }
-            if tap.secondsSinceSound > Self.idleSeconds && !playing.contains(id) {
-                removeTap(id)
+            guard let objects = processGroups[id] else { removeTap(id, reason: "app gone"); continue }
+            if let since = fullVolumeSince[id], Date().timeIntervalSince(since) > Self.releaseAtFullSeconds {
+                removeTap(id, reason: "back at 100%")
+            } else if tap.secondsSinceSound > Self.idleSeconds && !playing.contains(id) {
+                removeTap(id, reason: "idle")
             } else if objects != tap.processObjects {
-                removeTap(id); apply(id)
+                removeTap(id, reason: "process set changed"); apply(id)
             }
         }
         // Apply saved volumes only to apps that are actually playing right now.
@@ -150,20 +159,34 @@ final class VolumeModel: ObservableObject {
 
     private func apply(_ id: String) {
         let gain = effectiveGain(id)
-        if gain == 1 { removeTap(id); errors[id] = nil; return }
+        if gain == 1 {
+            errors[id] = nil
+            // Keep the tap running at unity for a moment; refresh() releases it.
+            if let tap = taps[id] {
+                tap.gain = 1
+                if fullVolumeSince[id] == nil { fullVolumeSince[id] = Date() }
+            }
+            return
+        }
+        fullVolumeSince[id] = nil
         if let tap = taps[id] { tap.gain = gain; return }
         guard let objects = processGroups[id], !objects.isEmpty, let output else { return }
         let name = apps.first(where: { $0.id == id })?.name ?? id
         do {
             taps[id] = try AppTap(processes: objects, outputUID: output.uid, name: name, gain: gain)
             errors[id] = nil
+            log.info("tap started for \(id, privacy: .public)")
         } catch {
             errors[id] = error.localizedDescription
+            log.error("tap failed for \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    private func removeTap(_ id: String) {
-        taps.removeValue(forKey: id)?.stop()
+    private func removeTap(_ id: String, reason: String = "reset") {
+        fullVolumeSince[id] = nil
+        guard let tap = taps.removeValue(forKey: id) else { return }
+        tap.stop()
+        log.info("tap stopped for \(id, privacy: .public): \(reason, privacy: .public)")
     }
 
     private func outputDeviceChanged() {
@@ -174,7 +197,7 @@ final class VolumeModel: ObservableObject {
 
     private func rebuildAllTaps() {
         let ids = Array(taps.keys)
-        for id in ids { removeTap(id) }
+        for id in ids { removeTap(id, reason: "output device changed") }
         errors.removeAll()
         for id in ids { apply(id) }
     }
